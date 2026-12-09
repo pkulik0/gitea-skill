@@ -18,7 +18,7 @@ git checkout -b feature/my-change
 
 ### Open the upstream pull request
 
-After making your changes, check `git status --short` before staging. Use `git add -A` only if all listed changes belong in the pull request.
+After making your changes, check `git status --short` before staging. Use `git add -A` only if all listed changes belong in the pull request. On `tea` v0.16.0, `tea pulls create` and `tea issues create` also support `--description-file` (or piped stdin) and `--output json`.
 
 ```bash
 git add -A && git commit -m "feat: add new feature"
