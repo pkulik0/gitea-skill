@@ -1,49 +1,53 @@
-# Advanced Gitea Workflows
+# Gitea workflow recipes
 
-This document covers complex multi-step workflows, `tea api` patterns, and bulk operations.
+## Contribute from a fork
 
-## Fork-Based Contribution Workflow
-
-Complete workflow for contributing to a project via fork:
+### Prepare the checkout
 
 ```bash
-# 1. Fork the repository
 tea repos fork --repo upstream-org/project
+tea clone myuser/project && cd project
 
-# 2. Clone your fork
-tea clone myuser/project
-cd project
+upstream_url=$(
+  tea api /repos/upstream-org/project |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["clone_url"])'
+) && git remote add upstream "$upstream_url"
 
-# 3. Add upstream remote
-git remote add upstream $(tea api /repos/upstream-org/project --output - | python3 -c "import sys,json; print(json.load(sys.stdin)['clone_url'])")
-
-# 4. Create feature branch
 git checkout -b feature/my-change
-
-# 5. Make changes, commit
-git add -A && git commit -m "feat: add new feature"
-
-# 6. Push to your fork
-git push origin feature/my-change
-
-# 7. Create PR against upstream
-tea pulls create \
-  --title "feat: add new feature" \
-  --description "## Summary\nAdds X feature\n\n## Testing\n- Tested locally" \
-  --base main \
-  --head myuser:feature/my-change \
-  --repo upstream-org/project
 ```
 
-## Release Workflow with Assets
+### Open the upstream pull request
 
-Full release process including changelog and binary assets:
+After making your changes, check `git status --short` before staging. Use `git add -A` only if all listed changes belong in the pull request.
 
 ```bash
-# 1. List recent commits since last tag for changelog context
-git log $(git describe --tags --abbrev=0)..HEAD --oneline
+git add -A && git commit -m "feat: add new feature"
+git push origin feature/my-change
 
-# 2. Create the release with assets
+tea pulls create \
+  --repo upstream-org/project \
+  --base main \
+  --head myuser:feature/my-change \
+  --title "feat: add new feature" \
+  --description $'## Changes\nAdds X feature\n\n## Testing\n- Tested locally'
+```
+
+## Publish a release with assets
+
+### Collect changelog commits
+
+Use the latest tag reachable from `main`. For the first release, use `git log main --oneline` instead.
+
+```bash
+last_tag=$(git describe --tags --abbrev=0 main) &&
+  git log "$last_tag..main" --oneline
+```
+
+### Create the release and verify uploads
+
+Check `CHANGELOG.md` and the asset paths before publishing. If `v2.0.0` is already tagged, verify that it points to the intended commit.
+
+```bash
 tea releases create \
   --tag v2.0.0 \
   --title "v2.0.0 - Major Release" \
@@ -52,303 +56,283 @@ tea releases create \
   --asset ./dist/app-linux-amd64 \
   --asset ./dist/app-darwin-amd64 \
   --asset ./dist/app-windows-amd64.exe
-
-# 3. Verify the release
-tea releases ls --output json | head -20
 ```
 
-## Sprint Planning Workflow
-
-Set up milestones, labels, and issues for a sprint:
+If creation fails during upload, check which assets arrived before retrying.
 
 ```bash
-# 1. Create milestone
-tea milestones create --title "Sprint 23" --description "March 15-29" --deadline 2025-03-29
+tea releases ls --output json
+tea releases assets ls v2.0.0
+```
 
-# 2. Create priority labels (if not existing)
+## Plan a sprint
+
+### Add the milestone and missing labels
+
+```bash
+tea milestones create --title "Sprint 23" \
+  --description "March 15-29" --deadline 2025-03-29
+tea labels ls --output table
+```
+
+Run only the commands for missing labels. The issue examples also require an existing `bug` label.
+
+```bash
 tea labels create --name "priority:critical" --color "#dc3545"
 tea labels create --name "priority:high" --color "#fd7e14"
 tea labels create --name "priority:medium" --color "#ffc107"
 tea labels create --name "priority:low" --color "#28a745"
+```
 
-# 3. Create sprint issues
-tea issues create --title "Implement auth flow" --labels "priority:high" --milestone "Sprint 23" --assignees alice
-tea issues create --title "Fix pagination bug" --labels "priority:critical,bug" --milestone "Sprint 23" --assignees bob
-tea issues create --title "Update API docs" --labels "priority:medium" --milestone "Sprint 23" --assignees carol
+### Assign issues to the milestone
 
-# 4. View sprint board
+```bash
+tea issues create --title "Implement auth flow" \
+  --labels "priority:high" --milestone "Sprint 23" --assignees alice
+tea issues create --title "Fix pagination bug" \
+  --labels "priority:critical,bug" --milestone "Sprint 23" --assignees bob
+tea issues create --title "Update API docs" \
+  --labels "priority:medium" --milestone "Sprint 23" --assignees carol
+
 tea milestones issues "Sprint 23"
 ```
 
-## PR Review Workflow
+## Review and merge a pull request
 
-Structured code review process:
+### Check out and test the changes
+
+Start from a clean working tree. Run the project's test command after checkout, such as `make test`, `npm test`, or `go test ./...`.
 
 ```bash
-# 1. List PRs needing review
 tea issues ls --kind pulls --labels "needs-review" --output table
-
-# 2. Checkout PR locally for testing
 tea pulls checkout 42
+```
 
-# 3. Run tests locally (project-specific)
-# make test / npm test / go test ./... etc.
+### Record the review
 
-# 4. Approve or request changes
+If the changes pass review, approve them:
+
+```bash
 tea pulls approve 42
-# or
+```
+
+Otherwise, request changes with a reason:
+
+```bash
 tea pulls reject 42 "Needs tests"
+```
 
-# 5. Merge after approval
-tea pulls merge 42 --style squash --title "feat: implement feature X (#42)"
+### Merge and clean up the feature branch
 
-# 6. Clean up branches
+Verify that required checks and approvals have passed. Use squash only if the repository allows it.
+
+```bash
+tea pulls merge --style squash --title "feat: implement feature X (#42)" 42
+```
+
+Confirm the merge succeeded before cleanup. `clean` can delete both the local and remote feature branches, so skip it if either branch is still needed.
+
+```bash
 tea pulls clean 42
 ```
 
-## Dispatch a Workflow
+## Run a workflow on demand
 
 ```bash
 tea actions workflows ls
-tea actions workflows dispatch ci.yml --ref main --input env=prod --follow
 ```
 
-## Wiki Page
+Verify that `ci.yml` declares `workflow_dispatch` on `main`. Confirm that you intend to run it with `env=prod` before dispatching.
+
+```bash
+tea actions workflows dispatch --ref main --input env=prod --follow ci.yml
+```
+
+## Publish a wiki runbook
 
 ```bash
 tea wiki ls
+```
+
+If `Runbook` already exists, edit it instead of creating it.
+
+```bash
 tea wiki create --title "Runbook" --content "On-call steps" --message "Add runbook"
 tea wiki view Runbook
 ```
 
-## Bulk Operations
+## Batch issue changes
 
-### Close multiple issues
+Confirm the repository and review the issue titles and current milestones before editing. The list is paginated; use `--page` to inspect additional pages.
+
+```bash
+tea issues ls --state open --fields index,title,milestone --output table
+```
+
+### Close selected issues
 
 ```bash
 tea issues close 10 11 12 13 14
 ```
 
-### Bulk label management
+### Move issues between labels
+
+Use separate calls: `--add-labels` takes precedence over `--remove-labels` in a single call.
 
 ```bash
-# Add label to multiple issues
-for i in 10 11 12; do
-  tea issues edit $i --add-labels "sprint-23"
-done
-
-# Remove label from multiple issues
-for i in 10 11 12; do
-  tea issues edit $i --remove-labels "sprint-22"
-done
+tea issues edit --add-labels "sprint-23" 10 11 12 &&
+  tea issues edit --remove-labels "sprint-22" 10 11 12
 ```
 
-### Bulk milestone assignment
+### Assign the sprint milestone
+
+Use only reviewed indices. This replaces any existing milestone on the selected issues.
 
 ```bash
-for i in $(tea issues ls --state open --output simple --fields index | tail -n +2); do
-  tea issues edit $i --milestone "Sprint 23"
-done
+tea issues edit --milestone "Sprint 23" 10 11 12
+tea milestones issues "Sprint 23"
 ```
 
-## Direct API Access with `tea api`
+## Direct requests with `tea api`
 
-The `tea api` command provides direct access to the Gitea API for operations not covered by dedicated subcommands.
+Pass a path such as `/version`; `tea api` adds the `/api/v1` prefix. In a local checkout, `tea` fills in `{owner}` and `{repo}` from repository context. A request without a body defaults to `GET`; use `-X` to specify another method.
 
-### Endpoint format
+### Repository reads
+
+| Operation | Command |
+| --- | --- |
+| Repository details | `tea api '/repos/{owner}/{repo}'` |
+| Topics | `tea api '/repos/{owner}/{repo}/topics'` |
+| Ten commits on `main` | `tea api '/repos/{owner}/{repo}/commits?sha=main&limit=10'` |
+| File content | `tea api '/repos/{owner}/{repo}/contents/README.md'` |
+| Collaborators | `tea api '/repos/{owner}/{repo}/collaborators'` |
+| Branches with protection status | `tea api '/repos/{owner}/{repo}/branches'` |
+| Branch protection rules | `tea api '/repos/{owner}/{repo}/branch_protections'` |
+| Deploy keys | `tea api '/repos/{owner}/{repo}/keys'` |
+| Commit CI statuses | `tea api '/repos/{owner}/{repo}/commits/COMMIT_SHA/statuses'` |
+
+### Issue and pull request reads
+
+| Operation | Command |
+| --- | --- |
+| Pull request diff | `tea api '/repos/{owner}/{repo}/pulls/42.diff'` |
+| Pull request details, including merge status | `tea api '/repos/{owner}/{repo}/pulls/42'` |
+| Pull request reviews | `tea api '/repos/{owner}/{repo}/pulls/42/reviews'` |
+| Changed files | `tea api '/repos/{owner}/{repo}/pulls/42/files'` |
+| Issue comments | `tea api '/repos/{owner}/{repo}/issues/42/comments'` |
+
+### Instance, account, and team operations
+
+| Operation | Command |
+| --- | --- |
+| Instance version | `tea api /version` |
+| User search | `tea api '/users/search?q=keyword'` |
+| Organization teams | `tea api /orgs/myorg/teams` |
+| Star a repository | `tea api -X PUT '/user/starred/{owner}/{repo}'` |
+| List your starred repositories | `tea api /user/starred` |
+
+### Topic and collaborator updates
+
+To add just one topic, use a `PUT` to that topic's path. To replace the entire list, send a JSON array in `topics`; `-f topic=...` sends the wrong field and type.
 
 ```bash
-tea api <endpoint>              # GET by default
-tea api -X POST <endpoint>      # specify method
+tea api -X PUT '/repos/{owner}/{repo}/topics/devops'
+tea api -X PUT -F topics='["devops","ci"]' '/repos/{owner}/{repo}/topics'
+tea api -X PUT -f permission=write '/repos/{owner}/{repo}/collaborators/username'
 ```
 
-Placeholders `{owner}` and `{repo}` are auto-replaced from git context when inside a repository.
+### Create or update a file
 
-### Common API Operations
+Send base64-encoded `content`. Use `POST` to create a file.
 
-**Get repository details:**
 ```bash
-tea api /repos/{owner}/{repo}
+tea api -X POST \
+  -f content="$(printf '%s' 'file content' | base64)" \
+  -f message="Add file via API" \
+  '/repos/{owner}/{repo}/contents/path/to/file.txt'
 ```
 
-**List repository topics:**
+Before [updating an existing file](https://docs.gitea.com/api/1.24/operations/repo-update-file/), read its current `sha` and set `FILE_SHA` to that value. Use the file SHA, not the branch commit SHA.
+
 ```bash
-tea api /repos/{owner}/{repo}/topics
+tea api '/repos/{owner}/{repo}/contents/path/to/file.txt'
 ```
 
-**Add a topic:**
 ```bash
-tea api -X PUT /repos/{owner}/{repo}/topics/devops
+tea api -X PUT \
+  -f content="$(printf '%s' 'new file content' | base64)" \
+  -f message="Update file via API" \
+  -f sha="$FILE_SHA" \
+  '/repos/{owner}/{repo}/contents/path/to/file.txt'
 ```
 
-Replace all topics with `-F topics='["devops","ci"]'` on `PUT /repos/{owner}/{repo}/topics`. `-f topic=...` is the wrong body shape.
+These examples use the default branch. For another branch, read with `?ref=BRANCH` and write with `-f branch=BRANCH`.
 
-**List commits on a branch:**
+### Post an issue comment or reaction
+
 ```bash
-tea api "/repos/{owner}/{repo}/commits?sha=main&limit=10"
+tea api -X POST -f body="This looks good, merging." \
+  '/repos/{owner}/{repo}/issues/42/comments'
+tea api -X POST -f content="+1" \
+  '/repos/{owner}/{repo}/issues/42/reactions'
 ```
 
-**Get file content:**
+### Pagination and output
+
+Quote query strings so the shell does not interpret `?` or `&`. Use `--include` to send HTTP status and pagination headers to stderr.
+
 ```bash
-tea api /repos/{owner}/{repo}/contents/README.md
+tea api --include '/repos/{owner}/{repo}/issues?page=2&limit=50&state=open'
+tea api --output repo-info.json '/repos/{owner}/{repo}'
 ```
 
-**Create or update a file:**
+### String fields, typed fields, and raw bodies
+
+`-f` always sends strings. `-F` parses numbers, booleans, `null`, arrays, and objects. Prefix a value with `@` to read a file or use `@-` for stdin.
+
 ```bash
-tea api -X POST /repos/{owner}/{repo}/contents/path/to/file.txt \
-  -F content="$(echo -n 'file content' | base64)" \
-  -F message="Add file via API"
+tea api -X POST -f name=value /endpoint
+tea api -X POST -F count=42 -F active=true /endpoint
+tea api -X POST -F data=@file.json /endpoint
+tea api -X POST -F data=@- /endpoint
 ```
 
-**List repository collaborators:**
-```bash
-tea api /repos/{owner}/{repo}/collaborators
-```
+Use `-d @body.json` or `-d @-` for a raw JSON body. Do not combine `-d` with `-f` or `-F`. Providing a body defaults the method to `POST` unless `-X` overrides it.
 
-**Add a collaborator:**
-```bash
-tea api -X PUT /repos/{owner}/{repo}/collaborators/username \
-  -F permission=write
-```
+## Route events to CI or Slack
 
-**List repo branches with protection status:**
-```bash
-tea api /repos/{owner}/{repo}/branches
-```
+List existing hooks with `tea webhooks ls` before creating one to avoid duplicate deliveries.
 
-**Get branch protection rules:**
-```bash
-tea api /repos/{owner}/{repo}/branch_protections
-```
+### Push events on main
 
-**Star a repository:**
-```bash
-tea api -X PUT /user/starred/{owner}/{repo}
-```
-
-**List user's starred repos:**
-```bash
-tea api /user/starred
-```
-
-**Get instance version:**
-```bash
-tea api /version
-```
-
-**Search users:**
-```bash
-tea api "/users/search?q=keyword"
-```
-
-**List teams in an org:**
-```bash
-tea api /orgs/myorg/teams
-```
-
-**Get PR diff:**
-```bash
-tea api /repos/{owner}/{repo}/pulls/42.diff
-```
-
-**Get PR merge status:**
-```bash
-tea api /repos/{owner}/{repo}/pulls/42
-```
-
-**List PR reviews:**
-```bash
-tea api /repos/{owner}/{repo}/pulls/42/reviews
-```
-
-**List PR files changed:**
-```bash
-tea api /repos/{owner}/{repo}/pulls/42/files
-```
-
-**Get issue comments:**
-```bash
-tea api /repos/{owner}/{repo}/issues/42/comments
-```
-
-**Create issue comment:**
-```bash
-tea api -X POST /repos/{owner}/{repo}/issues/42/comments \
-  -F body="This looks good, merging."
-```
-
-**Add issue reaction:**
-```bash
-tea api -X POST /repos/{owner}/{repo}/issues/42/reactions \
-  -F content="+1"
-```
-
-**List deploy keys:**
-```bash
-tea api /repos/{owner}/{repo}/keys
-```
-
-**Check CI/Actions status of a commit:**
-```bash
-tea api /repos/{owner}/{repo}/commits/COMMIT_SHA/statuses
-```
-
-### Handling Paginated Results
-
-Most list endpoints support pagination:
+Set `WEBHOOK_SECRET` to the secret configured on the CI receiver. The branch filter applies to push events.
 
 ```bash
-# Page 2, 50 items per page
-tea api "/repos/{owner}/{repo}/issues?page=2&limit=50&state=open"
-```
-
-### Saving API output
-
-```bash
-# Save to file
-tea api /repos/{owner}/{repo} --output repo-info.json
-
-# Include headers (useful for pagination)
-tea api /repos/{owner}/{repo}/issues --include
-```
-
-### Typed Fields vs String Fields
-
-```bash
-# -f (lowercase) sends string values
-tea api -X POST /endpoint -f name=value
-
-# -F (uppercase) sends typed values and can read files
-tea api -X POST /endpoint -F count=42           # integer
-tea api -X POST /endpoint -F active=true        # boolean
-tea api -X POST /endpoint -F data=@file.json    # file content
-tea api -X POST /endpoint -F data=@-            # stdin
-```
-
-## Webhook Setup for CI/CD Integration
-
-### Set up a push webhook for CI
-
-```bash
-tea webhooks create https://ci.example.com/webhook \
+tea webhooks create \
   --events push \
-  --secret "webhook-secret-token" \
+  --secret "$WEBHOOK_SECRET" \
   --active \
-  --branch-filter "main"
+  --branch-filter "main" \
+  https://ci.example.com/webhook
 ```
 
-### Set up PR notification webhook
+### Pull request notifications
+
+Use the incoming Slack webhook URL as `SLACK_WEBHOOK_URL`; keep it out of source control.
 
 ```bash
-tea webhooks create https://slack.example.com/webhook \
+tea webhooks create \
   --type slack \
   --events pull_request,pull_request_review \
-  --active
+  --active \
+  "$SLACK_WEBHOOK_URL"
 ```
 
-## Migration Workflows
+## Mirror or import a repository
 
-### Mirror a GitHub repository
+### Mirror GitHub history
+
+Choose a destination name that does not exist. A [pull mirror](https://docs.gitea.com/usage/repository/repo-mirror/#pulling-from-a-remote-repository) syncs branches, tags, and commits; an existing Gitea repository cannot be converted into one.
 
 ```bash
 tea repos migrate \
@@ -356,28 +340,33 @@ tea repos migrate \
   --clone-url https://github.com/org/repo.git \
   --service git \
   --mirror \
-  --mirror-interval 1h \
-  --auth-token ghp_xxxx \
-  --issues --labels --pull-requests --releases --milestones --wiki
+  --mirror-interval 1h
 ```
 
-### Import from GitLab
+For a private source, add `--auth-user "$GITHUB_USER" --auth-password "$GITHUB_TOKEN"` and `--private`.
+
+To copy GitHub issues, labels, pull requests, releases, milestones, or the wiki, select GitHub in Gitea's New Migration form and import without mirroring.
+
+### Import GitLab project data
+
+Set `GITLAB_TOKEN` to a source token with access to the project. Add `--private` if the destination must not be public.
 
 ```bash
 tea repos migrate \
   --name from-gitlab \
   --clone-url https://gitlab.com/org/repo.git \
   --service gitlab \
-  --auth-token glpat-xxxx \
+  --auth-token "$GITLAB_TOKEN" \
   --issues --labels --milestones --releases
 ```
 
-## Project Setup Workflow
+## Initialize a Go project
 
-Initialize a new project with full configuration:
+### Create and clone the repository
+
+Run the later setup commands from the new checkout so they affect `my-org/my-project`.
 
 ```bash
-# 1. Create repository
 tea repos create \
   --name my-project \
   --owner my-org \
@@ -388,45 +377,49 @@ tea repos create \
   --readme Default \
   --branch main
 
-# 2. Set up labels
-tea labels create --name "type:bug" --color "#d73a4a" --description "Something isn't working"
-tea labels create --name "type:feature" --color "#0075ca" --description "New feature request"
-tea labels create --name "type:docs" --color "#0075ca" --description "Documentation"
-tea labels create --name "status:in-progress" --color "#fbca04"
-tea labels create --name "status:review" --color "#c5def5"
-
-# 3. Set up milestones
-tea milestones create --title "v1.0" --description "Initial release"
-
-# 4. Protect main branch
-tea branches protect main
-
-# 5. Set up webhook
-tea webhooks create https://ci.example.com/hook \
-  --events push,pull_request \
-  --secret mysecret
-
-# 6. Clone locally
-tea clone my-org/my-project
+tea clone my-org/my-project && cd my-project
 ```
 
-## Monitoring Workflow
+### Add issue labels and the first milestone
 
-Check project health and activity:
+Check `tea labels ls` for inherited organization labels before creating duplicates.
 
 ```bash
-# Open issues by label
-tea issues ls --state open --labels bug --output table
-
-# PRs waiting for review
-tea pulls ls --state open --output table
-
-# Recent notifications
-tea notifications ls --mine --output table
-
-# CI/CD run status
-tea actions runs ls --output table
-
-# Time tracked this week
-tea times ls --output table
+tea labels create --name "type:bug" --color "#d73a4a" \
+  --description "Something isn't working"
+tea labels create --name "type:feature" --color "#0075ca" \
+  --description "New feature request"
+tea labels create --name "type:docs" --color "#0075ca" \
+  --description "Documentation"
+tea labels create --name "status:in-progress" --color "#fbca04"
+tea labels create --name "status:review" --color "#c5def5"
+tea milestones create --title "v1.0" --description "Initial release"
 ```
+
+### Protect main and attach CI
+
+```bash
+tea branches protect main
+tea branches ls --output table
+```
+
+Confirm `main` is protected. Set `WEBHOOK_SECRET` to match the CI receiver before creating the webhook.
+
+```bash
+tea webhooks create \
+  --events push,pull_request \
+  --secret "$WEBHOOK_SECRET" \
+  --active \
+  https://ci.example.com/hook
+tea webhooks ls --output table
+```
+
+## Inspect repository activity
+
+| Signal | Command |
+| --- | --- |
+| Open bugs | `tea issues ls --state open --labels bug --output table` |
+| Open pull requests | `tea pulls ls --state open --output table` |
+| Your unread or pinned notifications across repositories | `tea notifications ls --mine --output table` |
+| CI run status | `tea actions runs ls --output table` |
+| Time tracked for a selected week | `tea times ls --from 2025-03-24 --until 2025-03-31 --output table` |

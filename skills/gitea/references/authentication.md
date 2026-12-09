@@ -1,49 +1,39 @@
-# Gitea Authentication Guide
+# Authenticate tea
 
-This document covers all authentication methods for `tea`, including multi-instance management and environment variables.
+## Login methods
 
-## Quick Setup
-
-The fastest way to add a login:
-
-```bash
-# Token-based (recommended)
-tea logins add --name myinstance --url https://gitea.example.com --token YOUR_TOKEN
-
-# OAuth2 (browser-based, simpler)
-tea logins add --name myinstance --url https://gitea.example.com --oauth
-```
-
-## Authentication Methods
-
-### 1. Application Token (Recommended)
+### Application token
 
 Generate a token in Gitea web UI: **Settings > Applications > Generate New Token**.
 
-Required token scopes depend on operations:
-- **read/write:issue** - Issues, comments
-- **read/write:repository** - Repos, branches, releases
-- **read/write:user** - User profile, notifications
-- **read/write:organization** - Org management
-- **read/write:admin** - Admin operations
+Grant only the scopes the task needs:
+
+- `read:issue` / `write:issue` for issues and comments
+- `read:repository` / `write:repository` for repositories, branches, and releases
+- `read:user` / `write:user` for profile and notification operations
+- `read:organization` / `write:organization` for organization operations
+- `read:admin` / `write:admin` for admin operations
+
+Read the token from your secret store into `GITEA_SERVER_TOKEN` before adding the login.
 
 ```bash
 tea logins add \
   --name work-gitea \
   --url https://gitea.company.com \
-  --token ghp_xxxxxxxxxxxxxxxxxxxx \
+  --token "$GITEA_SERVER_TOKEN" \
   --scopes "read:issue,write:issue,read:repository,write:repository"
 ```
 
-### 2. OAuth2 (Browser Flow)
+### OAuth2
 
-Opens a browser for authentication. Simpler but may not work on headless systems.
+OAuth2 opens a browser. Use an application token on headless systems.
 
 ```bash
 tea logins add --name myinstance --url https://gitea.example.com --oauth
 ```
 
 Custom OAuth client:
+
 ```bash
 tea logins add \
   --name myinstance \
@@ -54,13 +44,14 @@ tea logins add \
 ```
 
 Refresh an expired OAuth token:
+
 ```bash
 tea logins oauth-refresh myinstance
 ```
 
-### 3. Basic Auth (Username/Password)
+### Username and password
 
-Tea creates a token from credentials automatically.
+`tea` uses the credentials to create a token.
 
 ```bash
 tea logins add \
@@ -71,6 +62,7 @@ tea logins add \
 ```
 
 With 2FA/OTP:
+
 ```bash
 tea logins add \
   --name myinstance \
@@ -80,7 +72,9 @@ tea logins add \
   --otp 123456
 ```
 
-### 4. SSH Key Authentication
+### SSH keys for Git
+
+Supply a token for the API and an SSH key for Git operations.
 
 ```bash
 # Specify key file
@@ -176,9 +170,9 @@ preferences:
     remote: "upstream"
 ```
 
-## Multi-Instance Management
+## Multiple instances
 
-### Setting up multiple Gitea instances
+### Register instances
 
 ```bash
 # Add work instance
@@ -191,7 +185,7 @@ tea logins add --name personal --url https://gitea.example.com --token TOKEN2
 tea logins add --name oss --url https://gitea.com --token TOKEN3
 ```
 
-### Switching between instances
+### Select a login
 
 ```bash
 # Set default login
@@ -204,9 +198,9 @@ tea repos ls --login personal
 tea logins ls
 ```
 
-### Context-based auto-detection
+### Match a Git remote
 
-When inside a git repository, `tea` checks git remotes against configured login URLs. If a remote matches a login, that login is used automatically.
+`tea` matches repository remotes to registered login URLs. Use `--remote` to select a remote or `--login` and `--repo` to pin the target.
 
 ```bash
 # Use a specific remote for detection
@@ -216,9 +210,7 @@ tea issues ls --remote upstream
 tea issues ls --login work --repo myorg/myrepo
 ```
 
-### Preferences
-
-Configure default behavior in `config.yml`:
+### Set preferences
 
 ```yaml
 preferences:
@@ -242,7 +234,7 @@ tea api /user
 
 ## Self-Signed Certificates
 
-For Gitea instances with self-signed TLS certificates:
+Trust the instance CA first. `--insecure` disables certificate verification; use it only if the user approves that exception.
 
 ```bash
 tea logins add --name internal --url https://gitea.internal --token TOKEN --insecure
@@ -250,7 +242,7 @@ tea logins add --name internal --url https://gitea.internal --token TOKEN --inse
 
 ## Git Credential Helper
 
-`tea logins add --git-credentials` registers tea so `git push` / `git clone` over HTTPS use the stored token. For logins added without that flag:
+`--git-credentials` registers `tea` as a Git HTTPS credential helper. For an existing login, register the helper separately:
 
 ```bash
 tea logins helper setup
@@ -264,21 +256,20 @@ tea logout myinstance    # login name is required
 
 ## Troubleshooting Authentication
 
-### "401 Unauthorized"
-- Token may be expired or revoked
-- Regenerate in Gitea web UI: Settings > Applications
-- Update with `tea logins edit`
+### `401 Unauthorized`
 
-### "403 Forbidden"
-- Token lacks required scopes
-- Regenerate with broader scopes
+Check whether the token expired or was revoked. Generate a replacement in **Settings > Applications**, then run `tea logins edit`.
 
-### OAuth token expired
+### `403 Forbidden`
+
+Check the login and grant only the scope required by the failed operation.
+
+### Expired OAuth token
+
 ```bash
 tea logins oauth-refresh myinstance
 ```
 
-### Wrong instance detected
-- Check `git remote -v` output
-- Use `--login name` to force a specific instance
-- Set `preferences.flag_defaults.remote` in config
+### Wrong instance
+
+Compare `git remote -v` with `tea logins ls`. Pass `--login name` for one command or set `preferences.flag_defaults.remote` in `config.yml`.

@@ -1,10 +1,10 @@
-# Tea CLI Complete Command Reference
+# tea command reference
 
-Complete flag and option reference for tea v0.15+ (tested on 0.15.1). Consult this when you need exact flag names, aliases, or default values.
+Check flag names, aliases, and argument types for `tea` v0.15+. Version notes identify entries that need a later CLI.
 
 ## Global Flags
 
-These flags are available on ALL commands:
+These flags apply across commands:
 
 | Flag | Alias | Description |
 |------|-------|-------------|
@@ -94,13 +94,9 @@ Takes one or more issue indices. Empty string unsets a property (`--milestone ""
 | `--deadline` | `-D` | Change deadline |
 | `--referenced-version` | `-v` | Commit hash or tag name |
 
-### `tea issues close`
+### `tea issues close` / `tea issues reopen`
 
-Takes one or more issue indices.
-
-### `tea issues reopen` (alias: `open`)
-
-Takes one or more issue indices.
+Pass one or more issue indices. `open` is an alias for `reopen`.
 
 ---
 
