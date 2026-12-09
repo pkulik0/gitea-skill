@@ -198,7 +198,7 @@ class MaintenanceTests(unittest.TestCase):
     def test_merge_refuses_a_dismissed_review_or_a_stale_base(self):
         for responses, message in (
             ([self.pr(), {**REVIEW, "state": "DISMISSED"}], "approval is no longer active"),
-            ([self.pr(), REVIEW, [], {"object": {"sha": MERGED}}], "default branch advanced"),
+            ([self.pr(), REVIEW, {"object": {"sha": MERGED}}], "default branch advanced"),
         ):
             with self.subTest(message=message), patch.object(maintenance, "github", side_effect=responses):
                 with self.assertRaisesRegex(ValueError, message):
@@ -209,6 +209,38 @@ class MaintenanceTests(unittest.TestCase):
         with patch.object(maintenance, "github", side_effect=[pr, REVIEW]):
             maintenance.merge()
         self.assertEqual(self.output.read_text(), f"commit={MERGED}\n")
+
+    def ci_run(self, **overrides):
+        return {
+            "event": "pull_request", "head_sha": HEAD, "head_branch": self.pr()["head"]["ref"],
+            "head_repository": {"full_name": "owner/repo"}, "status": "completed", "conclusion": "success",
+            **overrides,
+        }
+
+    def test_wait_ignores_stale_runs_and_waits_until_approved_head_passes(self):
+        with patch.object(maintenance, "github", side_effect=[
+            {"workflow_runs": []},
+            {"workflow_runs": [self.ci_run(head_sha=MERGED), self.ci_run(status="in_progress", conclusion=None)]},
+            {"workflow_runs": [self.ci_run()]},
+        ]) as api, patch.object(maintenance, "sleep") as pause:
+            maintenance.wait_for_ci(HEAD, self.pr()["head"]["ref"])
+        self.assertEqual(pause.call_count, 2)
+        self.assertEqual(api.call_count, 3)
+
+    def test_wait_times_out_if_ci_never_starts(self):
+        with patch.object(maintenance, "github", return_value={"workflow_runs": []}), \
+             patch.object(maintenance, "monotonic", side_effect=[0, maintenance.CI_WAIT_SECONDS]):
+            with self.assertRaisesRegex(ValueError, "Timed out waiting for CI"):
+                maintenance.wait_for_ci(HEAD, self.pr()["head"]["ref"])
+
+    def test_merge_rechecks_approval_after_ci(self):
+        pr = self.pr()
+        base = {"object": {"sha": self.base}}
+        with patch.object(maintenance, "github", side_effect=[
+            pr, REVIEW, base, {"workflow_runs": [self.ci_run()]}, pr, {**REVIEW, "state": "DISMISSED"},
+        ]):
+            with self.assertRaisesRegex(ValueError, "approval is no longer active"):
+                maintenance.merge()
 
     def test_publish_refuses_a_changed_tree_or_moved_tag(self):
         tree = {"tree": {"sha": TREE}}

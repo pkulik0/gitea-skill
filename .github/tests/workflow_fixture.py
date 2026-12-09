@@ -163,7 +163,7 @@ class GithubFixture:
     def pr(self):
         return self.state["pr"]
 
-    def call(self, endpoint, method, data, token):
+    def call(self, endpoint, method, data, token, fields):
         require(token in {ACTIONS_TOKEN, UPDATE_TOKEN}, "Unexpected GitHub credential")
         if endpoint == "user" and method == "GET" and token == UPDATE_TOKEN:
             return {"login": "update-bot"}
@@ -197,6 +197,14 @@ class GithubFixture:
             return self.state["review"]
         if (method, path) == ("GET", "pulls/42/reviews/81"):
             return self.state["review"]
+        if (method, path) == ("GET", "actions/workflows/ci.yml/runs"):
+            head = self.pr()["head"]
+            require(fields.get("event") == "pull_request" and fields.get("head_sha") == head["sha"]
+                    and fields.get("branch") == head["ref"], "Check CI only on the approved PR branch and commit")
+            return {"workflow_runs": [{
+                "event": "pull_request", "head_sha": head["sha"], "head_branch": head["ref"],
+                "head_repository": head["repo"], "status": "completed", "conclusion": os.environ["FIXTURE_CI_RESULT"],
+            }]}
         if (method, path) == ("PUT", "pulls/42/merge"):
             head = self.pr()["head"]["sha"]
             require(data == {"sha": head, "merge_method": "squash"} and self.state["review"]["state"] == "APPROVED",
@@ -242,7 +250,9 @@ def gh(argv):
     state_file = Path(os.environ["FIXTURE_STATE"])
     state = json.loads(state_file.read_text())
     fixture = GithubFixture(os.environ["FIXTURE_BARE_REPO"], state)
-    result = fixture.call(args.endpoint, args.method, json.load(sys.stdin) if args.input else None, os.environ["GH_TOKEN"])
+    fields = dict(field.split("=", 1) for field in (args.f or []))
+    result = fixture.call(args.endpoint, args.method, json.load(sys.stdin) if args.input else None,
+                          os.environ["GH_TOKEN"], fields)
     if args.method != "GET":
         state_file.write_text(json.dumps(state), encoding="utf-8")
     print(result["login"] if args.jq else json.dumps([result] if args.slurp else result))

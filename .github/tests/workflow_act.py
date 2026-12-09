@@ -20,7 +20,7 @@ from workflow_fixture import (
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = Path(".github/workflows/tea-maintenance.yml")
 SKILL = Path("skills/gitea/SKILL.md")
-SCENARIOS = ("approve", "request_changes", "check_only")
+SCENARIOS = ("approve", "request_changes", "ci_failure", "check_only")
 CHECKOUT = """name: Checkout fixture snapshot
 description: Check out the exact workflow snapshot in the disposable host worktree
 inputs:
@@ -118,6 +118,10 @@ def verify(scenario, bare, base, env, fixture, previous, target, version):
         require(review["state"] == "CHANGES_REQUESTED" and not pr["merged"] and "release" not in state
                 and current == base and not tags, "Rejected docs reached the default branch or a release")
         return
+    if scenario == "ci_failure":
+        require(review["state"] == "APPROVED" and not pr["merged"] and "release" not in state
+                and current == base and not tags, "Approved docs merged despite failed CI")
+        return
     tag = f"refs/tags/v{version}"
     require(review["state"] == "APPROVED" and pr["merged"] and current == pr["merge_commit_sha"] != head,
             "Approved head was not squash-merged")
@@ -142,7 +146,8 @@ def exercise(act, scenario):
         event.write_text(json.dumps({"ref": "refs/heads/main", "after": base,
                                      "repository": {"name": name, "full_name": REPOSITORY, "default_branch": "main",
                                                     "owner": {"login": owner}}}), encoding="utf-8")
-        fixture = UpstreamFixture(previous, target, scenario)
+        fixture = UpstreamFixture(previous, target, "approve" if scenario == "ci_failure" else scenario)
+        env["FIXTURE_CI_RESULT"] = "failure" if scenario == "ci_failure" else "success"
         server, cert = proxy(root, fixture)
         env.update(SSL_CERT_FILE=str(cert), HTTPS_PROXY=f"http://127.0.0.1:{server.server_port}",
                    HTTP_PROXY=f"http://127.0.0.1:{server.server_port}")
@@ -163,7 +168,11 @@ def exercise(act, scenario):
                 result = subprocess.run(command, cwd=work, env=env, text=True, stdout=subprocess.PIPE,
                                         stderr=subprocess.STDOUT, timeout=180)
                 try:
-                    require(result.returncode == 0, f"act exited with status {result.returncode}")
+                    if scenario == "ci_failure":
+                        require(result.returncode != 0 and "CI concluded failure" in result.stdout,
+                                "Failed CI should stop the merge job")
+                    else:
+                        require(result.returncode == 0, f"act exited with status {result.returncode}")
                     verify(scenario, bare, base, env, fixture, previous, target, version)
                 except (ValueError, KeyError):
                     print(result.stdout, file=sys.stderr, end="")

@@ -7,6 +7,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic, sleep
 from urllib.parse import quote
 from zipfile import BadZipFile
 
@@ -21,6 +22,8 @@ GIT_AUTH = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-cr
 UPDATE_BRANCH = re.compile(rf"automation/tea-docs-(v{SEMVER})-[0-9]+-[0-9]+")
 DIFF_FLAGS = ("--no-ext-diff", "--no-textconv", "--no-renames")
 RELEASE_FILES = ("README.md", "CHANGELOG.md")
+CI_WAIT_SECONDS = 12 * 60
+CI_POLL_SECONDS = 10
 
 
 def run(*command, input=None, cwd=None):
@@ -309,14 +312,48 @@ def tag_object(name):
     return next((entry["object"] for entry in matches if entry["ref"] == f"refs/tags/{name}"), None)
 
 
-def merge():
-    head = sha(os.environ["TEA_APPROVED_HEAD"])
+def wait_for_ci(head, branch):
+    repo = os.environ["GITHUB_REPOSITORY"].casefold()
+    deadline = monotonic() + CI_WAIT_SECONDS
+    print(f"Waiting for CI on PR head {head}", flush=True)
+    while True:
+        runs = github("actions/workflows/ci.yml/runs", "-f", "event=pull_request",
+                      "-f", f"branch={branch}", "-f", f"head_sha={head}", "-F", "per_page=20",
+                      method="GET")["workflow_runs"]
+        # GitHub orders workflow runs newest first. Ignore runs for other revisions or forks.
+        current = next((run for run in runs
+                        if run["event"] == "pull_request" and run["head_sha"] == head
+                        and run["head_branch"] == branch
+                        and (run["head_repository"] or {}).get("full_name", "").casefold() == repo), None)
+        if current and current["status"] == "completed":
+            if current["conclusion"] != "success":
+                raise ValueError(f"CI concluded {current['conclusion']} for approved head {head}; refusing to merge")
+            print(f"CI passed on reviewed head {head}", flush=True)
+            return
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise ValueError(f"Timed out waiting for CI on approved head {head}; refusing to merge")
+        sleep(min(CI_POLL_SECONDS, remaining))
+
+
+def approved_proposal(head):
     pr = proposal()
     if pr["head"]["sha"] != head:
         raise ValueError("PR no longer points to the approved commit")
     approval = github(f"pulls/{pull_number()}/reviews/{int(os.environ['TEA_REVIEW_ID'])}")
     if approval["state"] != "APPROVED" or approval["commit_id"] != head:
         raise ValueError("The exact-head approval is no longer active")
+    return pr
+
+
+def merge():
+    head = sha(os.environ["TEA_APPROVED_HEAD"])
+    pr = approved_proposal(head)
+    if not pr["merged"]:
+        require_open(pr)
+        require_current_base()
+        wait_for_ci(head, pr["head"]["ref"])
+        pr = approved_proposal(head)
     if pr["merged"]:
         output(commit=sha(pr["merge_commit_sha"]))
         return

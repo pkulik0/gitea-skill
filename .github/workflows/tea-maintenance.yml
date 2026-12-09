@@ -114,9 +114,10 @@ jobs:
     needs: [propose, review]
     if: vars.AUTO_PUBLISH == 'true' && needs.review.outputs.approved_head != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment: tea-release
     permissions:
+      actions: read
       contents: write
       pull-requests: read
     outputs:

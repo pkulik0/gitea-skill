@@ -61,7 +61,7 @@ Try these with your agent after making changes:
 
 ### CI and local checks
 
-The **CI** workflow runs on every pull request and push to `main`. It checks skill Markdown, Python, Bash, and workflow YAML; runs the full unit suite; and exercises `approve`, `request_changes`, and `check_only` with `act`.
+The **CI** workflow runs on every pull request and push to `main`. It checks skill Markdown, Python, Bash, and workflow YAML; runs the full unit suite; and uses `act` to exercise approval, requested changes, failed CI, and check-only mode.
 
 Run the same suite locally:
 
@@ -71,7 +71,7 @@ bash .github/scripts/check-ci.sh
 
 Install Python 3.11+, Ruff, ShellCheck, `actionlint`, [`nektos/act`](https://nektosact.com/), Git, OpenSSL, and a local Docker daemon. See [CI](.github/workflows/ci.yml) for tool pins. The `act` tests run the actual maintenance workflow with fixture CLI binaries and mock model responses. A stub `gh` and disposable Git repository handle writes. No GitHub or model credentials are needed; Docker may download the pinned probe image on the first run.
 
-Run a single integration scenario with `python3 -B .github/tests/workflow_act.py --scenario approve` (or `request_changes` or `check_only`).
+Run a single integration scenario with `python3 -B .github/tests/workflow_act.py --scenario approve` (or `request_changes`, `ci_failure`, or `check_only`).
 
 ## Automated tea updates
 
@@ -99,7 +99,7 @@ Before AI review, a separate job verifies the released Linux binaries against up
 
 The merge job uses the `tea-release` environment. Configure required reviewers there if you want a human gate before changes reach the default branch. The AI review does not prove that the skill's instructions are safe to run.
 
-If GitHub blocks the merge on pending checks or a release step fails, rerun the failed jobs. The workflow can resume from a recorded squash merge or an already-created release tag, but refuses to publish unless the merged tree matches the reviewed tree.
+Before squash-merging, the workflow waits up to 12 minutes for a successful PR run of **CI** on the approved head. Failed CI, a changed PR or base, and a dismissed approval all stop the merge. If the wait times out or publishing fails, rerun the failed jobs. Publishing requires the merged tree to match the reviewed tree.
 
 Use **Run workflow → check_only** (the default) to try the upstream comparison and CLI help checks without model credentials, a PR, or a release.
 
