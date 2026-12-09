@@ -15,7 +15,9 @@ from pathlib import Path
 from zipfile import ZipFile
 
 REPOSITORY = "fixture/tea-skill"
-WRITER, REVIEWER = "fixture-writer", "fixture-reviewer"
+MODEL = "gemini-4-hydrogen"
+MODEL_HOST = "generativelanguage.googleapis.com"
+MODEL_PATH = "/v1beta/openai"
 UPDATE_TOKEN, ACTIONS_TOKEN, AI_KEY = "fixture-pr-token", "fixture-actions-token", "fixture-model-key"
 HOST = "actions-fixture.test"
 BASELINE_TEXT = "Local workflow fixture: status documentation pending."
@@ -81,15 +83,15 @@ class UpstreamFixture:
             self.responses[("proxy.golang.org", path)] = data
 
     def reply(self, request):
-        model = request["model"]
-        self.calls.append(model)
+        require(request["model"] == MODEL, f"Unexpected model {request['model']}")
         content = json.loads(request["messages"][-1]["content"])
         require("var Status = true" in content["source_diff"], "Model did not receive the source diff")
-        if model == WRITER:
+        if "documents" in content:
+            self.calls.append("update")
             require(BASELINE_TEXT in content["documents"]["skills/gitea/SKILL.md"], "Writer did not get baseline text")
             answer = {"edits": [{"path": "skills/gitea/SKILL.md", "old": BASELINE_TEXT, "new": UPDATED_TEXT}]}
         else:
-            require(model == REVIEWER, f"Unexpected model {model}")
+            self.calls.append("review")
             require(UPDATED_TEXT in content["doc_diff"], "Reviewer did not get the proposed edit")
             observed = content["observed_cli_help"]
             require(CLI_PATH in observed["target_help"] and observed["previous_help_where_different"][CLI_PATH] is None,
@@ -105,7 +107,7 @@ class FixtureProxy(BaseHTTPRequestHandler):
         pass
 
     def do_CONNECT(self):
-        if self.path not in {f"{name}:443" for name in (HOST, "gitea.com", "proxy.golang.org")}:
+        if self.path not in {f"{name}:443" for name in (MODEL_HOST, "gitea.com", "proxy.golang.org")}:
             self.send_error(403, "Unexpected fixture origin")
             return
         self.send_response_only(200, "Connection established")
@@ -132,7 +134,7 @@ class FixtureProxy(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (self.headers["Host"], self.path, self.headers["Authorization"]) != (
-                HOST, "/v1/chat/completions", f"Bearer {AI_KEY}"):
+                MODEL_HOST, f"{MODEL_PATH}/chat/completions", f"Bearer {AI_KEY}"):
             self.send_error(403, "Unexpected model request")
             return
         try:
@@ -145,7 +147,7 @@ class FixtureProxy(BaseHTTPRequestHandler):
 def proxy(root, fixture):
     cert, key = root / "fixture.crt", root / "fixture.key"
     subprocess.run(("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                    "-subj", f"/CN={HOST}", "-addext", f"subjectAltName=DNS:{HOST},DNS:gitea.com,DNS:proxy.golang.org",
+                    "-subj", f"/CN={HOST}", "-addext", f"subjectAltName=DNS:{MODEL_HOST},DNS:gitea.com,DNS:proxy.golang.org",
                     "-keyout", key, "-out", cert), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)

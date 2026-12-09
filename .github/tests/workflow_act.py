@@ -13,8 +13,8 @@ from pathlib import Path
 from threading import Thread
 
 from workflow_fixture import (
-    ACTIONS_TOKEN, AI_KEY, BASELINE_TEXT, HOST, REPOSITORY, REVIEWER, UPDATED_TEXT,
-    UPDATE_TOKEN, WRITER, UpstreamFixture, git, proxy, require,
+    ACTIONS_TOKEN, AI_KEY, BASELINE_TEXT, MODEL, MODEL_HOST, MODEL_PATH, REPOSITORY, UPDATED_TEXT,
+    UPDATE_TOKEN, UpstreamFixture, git, proxy, require,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,7 +107,7 @@ def verify(scenario, bare, base, env, fixture, previous, target, version):
         require(not fixture.calls and not state and current == base and not tags and heads == "refs/heads/main",
                 "Check-only made a write or used AI")
         return
-    require(fixture.calls == [WRITER, REVIEWER], f"Unexpected model calls: {fixture.calls}")
+    require(fixture.calls == ["update", "review"], f"Unexpected model calls: {fixture.calls}")
     pr, review = state["pr"], state["review"]
     head = pr["head"]["sha"]
     skill = git(bare, "show", f"{head}:{SKILL}", env=env)
@@ -150,10 +150,10 @@ def exercise(act, scenario):
                    "--workflows", str(WORKFLOW), "--eventpath", str(event), "--platform", "ubuntu-latest=-self-hosted",
                    "--no-skip-checkout", "--local-repository", checkout, "--action-offline-mode", "--no-cache-server",
                    "--action-cache-path", str(root / "cache"), "--env", f"GITHUB_REPOSITORY={REPOSITORY}",
-                   "--var", "TEA_UPDATE_BOT=update-bot", "--var", f"TEA_AI_BASE_URL=https://{HOST}/v1",
-                   "--var", f"TEA_UPDATE_MODEL={WRITER}", "--var", f"TEA_REVIEW_MODEL={REVIEWER}",
-                   "--var", "TEA_AUTO_PUBLISH=true", "--secret", f"TEA_AI_API_KEY={AI_KEY}",
-                   "--secret", f"GITHUB_TOKEN={ACTIONS_TOKEN}", "--secret", f"TEA_UPDATE_TOKEN={UPDATE_TOKEN}"]
+                   "--var", "UPDATE_BOT=update-bot", "--var", f"AI_BASE_URL=https://{MODEL_HOST}{MODEL_PATH}",
+                   "--var", f"UPDATE_MODEL={MODEL}", "--var", f"REVIEW_MODEL={MODEL}",
+                   "--var", "AUTO_PUBLISH=true", "--secret", f"AI_API_KEY={AI_KEY}",
+                   "--secret", f"GITHUB_TOKEN={ACTIONS_TOKEN}", "--secret", f"UPDATE_TOKEN={UPDATE_TOKEN}"]
         if scenario == "check_only":
             command.extend(("--input", "check_only=true"))
         with server:

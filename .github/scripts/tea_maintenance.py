@@ -176,15 +176,15 @@ def proposal_target(pr):
     match = UPDATE_BRANCH.fullmatch(pr["head"]["ref"])
     author = (pr["user"] or {}).get("login", "")
     repo = (pr["head"]["repo"] or {}).get("full_name", "")
-    if (match and author.casefold() == os.environ["TEA_UPDATE_BOT"].casefold()
+    if (match and author.casefold() == os.environ["UPDATE_BOT"].casefold()
             and repo.casefold() == os.environ["GITHUB_REPOSITORY"].casefold()
             and pr["base"]["ref"] == os.environ["TEA_BASE"]):
         return match[1]
 
 
 def existing():
-    if not os.getenv("TEA_UPDATE_BOT"):
-        raise ValueError("Set TEA_UPDATE_BOT to the GitHub login that opens update PRs")
+    if not os.getenv("UPDATE_BOT"):
+        raise ValueError("Set UPDATE_BOT to the GitHub login that opens update PRs")
     pages = github("pulls", "--paginate", "--slurp", "-f", "state=open",
                    "-f", f"base={os.environ['TEA_BASE']}", "-F", "per_page=100", method="GET")
     previous, latest = parts(baseline(working)), parts(target())
@@ -202,8 +202,8 @@ def existing():
 
 def open_pr():
     require_current_base()
-    if run("gh", "api", "user", "--jq", ".login").strip().casefold() != os.environ["TEA_UPDATE_BOT"].casefold():
-        raise ValueError("TEA_UPDATE_TOKEN must belong to TEA_UPDATE_BOT")
+    if run("gh", "api", "user", "--jq", ".login").strip().casefold() != os.environ["UPDATE_BOT"].casefold():
+        raise ValueError("UPDATE_TOKEN must belong to UPDATE_BOT")
     latest = target()
     branch = f"automation/tea-docs-{latest}-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     run("git", "-c", "user.name=tea skill maintenance", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
@@ -265,9 +265,6 @@ def validated_update(head, paths):
 
 
 def review():
-    writer, reviewer = os.getenv("TEA_UPDATE_MODEL"), os.getenv("AI_MODEL")
-    if not writer or not reviewer or writer == reviewer:
-        raise ValueError("Configure distinct update and review model IDs")
     previous, latest = baseline(working), target()
     observed_help = read_report(os.getenv("TEA_CLI_REPORT"), previous, latest)
     head = checked_head()

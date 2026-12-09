@@ -93,10 +93,10 @@ def model(prompt, evidence):
     base_url = os.getenv("AI_BASE_URL") or "https://openrouter.ai/api/v1"
     url = urlsplit(base_url)
     if url.scheme != "https" or not url.hostname or url.username is not None or url.query or url.fragment:
-        raise ValueError("TEA_AI_BASE_URL must be an HTTPS API base without credentials, query, or fragment")
+        raise ValueError("AI_BASE_URL must be an HTTPS API base without credentials, query, or fragment")
     name, key = os.getenv("AI_MODEL"), os.getenv("AI_KEY")
     if not name or not key:
-        raise ValueError("Configure the model for this role and TEA_AI_API_KEY")
+        raise ValueError("Configure the model for this role and AI_API_KEY")
     content = json.dumps(evidence, ensure_ascii=False)
     if len(content.encode()) > 350_000:
         raise ValueError("Model input exceeds the automatic maintenance limit; update the skill manually")

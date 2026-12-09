@@ -81,13 +81,15 @@ Configure these GitHub Actions settings:
 
 | Setting | Type | Value |
 |---|---|---|
-| `TEA_UPDATE_BOT` | Variable | GitHub login of the PR author; use the repo owner for a personal repo |
-| `TEA_UPDATE_TOKEN` | Secret | Fine-grained PAT for that account, scoped to this repo with **Contents** and **Pull requests** read/write |
-| `TEA_AI_API_KEY` | Secret | API key for the model endpoint |
-| `TEA_UPDATE_MODEL` | Variable | Chat model for proposed edits |
-| `TEA_REVIEW_MODEL` | Variable | Independent chat model for review; must differ from `TEA_UPDATE_MODEL` |
-| `TEA_AI_BASE_URL` | Variable | Optional HTTPS OpenAI-compatible API base URL, defaults to `https://openrouter.ai/api/v1`. Both models must support JSON mode. |
-| `TEA_AUTO_PUBLISH` | Variable | Set to `true` to squash-merge approved updates and publish GitHub Releases. Leave unset to stop after the PR review. |
+| `UPDATE_BOT` | Variable | GitHub login of the PR author; use the repo owner for a personal repo |
+| `UPDATE_TOKEN` | Secret | Fine-grained PAT for that account, scoped to this repo with **Contents** and **Pull requests** read/write |
+| `AI_API_KEY` | Secret | API key for the model endpoint |
+| `UPDATE_MODEL` | Variable | Chat model for proposed edits |
+| `REVIEW_MODEL` | Variable | Chat model for the separate review; it can match `UPDATE_MODEL` |
+| `AI_BASE_URL` | Variable | Optional HTTPS OpenAI-compatible API base URL, defaults to `https://openrouter.ai/api/v1`. Both roles need model support for JSON mode. |
+| `AUTO_PUBLISH` | Variable | Set to `true` to squash-merge approved updates and publish GitHub Releases. Leave unset to stop after the PR review. |
+
+For [direct Gemini](https://ai.google.dev/gemini-api/docs/openai), set `AI_BASE_URL` to `https://generativelanguage.googleapis.com/v1beta/openai`, use a Gemini API key in `AI_API_KEY`, and set the model IDs to `gemini-4-hydrogen` for both roles if desired.
 
 Enable **Allow GitHub Actions to create and approve pull requests** so the Actions bot can review separately from the PR author. Before enabling auto-publish, enable squash merges and allow workflow-created release tags. In the default branch rules, require **CI / checks** and require branches to be up to date before merging. GitHub's merge API pins the PR head but not the base branch; the branch rule closes that race. Do not grant the workflow a bypass.
 

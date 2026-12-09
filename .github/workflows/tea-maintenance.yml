@@ -18,7 +18,7 @@ concurrency:
 
 env:
   TEA_BASE: ${{ github.ref_name }}
-  TEA_UPDATE_BOT: ${{ vars.TEA_UPDATE_BOT }}
+  UPDATE_BOT: ${{ vars.UPDATE_BOT }}
 
 jobs:
   propose:
@@ -53,14 +53,14 @@ jobs:
         run: python3 .github/scripts/tea_maintenance.py propose
         env:
           TEA_TARGET: ${{ steps.detect.outputs.target }}
-          AI_BASE_URL: ${{ vars.TEA_AI_BASE_URL }}
-          AI_KEY: ${{ secrets.TEA_AI_API_KEY }}
-          AI_MODEL: ${{ vars.TEA_UPDATE_MODEL }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          AI_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ vars.UPDATE_MODEL }}
       - id: open
         if: steps.existing.outcome == 'success' && steps.existing.outputs.pr == ''
         run: python3 .github/scripts/tea_maintenance.py open
         env:
-          GH_TOKEN: ${{ secrets.TEA_UPDATE_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPDATE_TOKEN }}
           TEA_TARGET: ${{ steps.detect.outputs.target }}
 
   cli_help:
@@ -106,14 +106,13 @@ jobs:
           TEA_PR: ${{ needs.propose.outputs.pr }}
           TEA_TARGET: ${{ needs.propose.outputs.target }}
           TEA_CLI_REPORT: ${{ needs.cli_help.outputs.report }}
-          AI_BASE_URL: ${{ vars.TEA_AI_BASE_URL }}
-          AI_KEY: ${{ secrets.TEA_AI_API_KEY }}
-          AI_MODEL: ${{ vars.TEA_REVIEW_MODEL }}
-          TEA_UPDATE_MODEL: ${{ vars.TEA_UPDATE_MODEL }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          AI_KEY: ${{ secrets.AI_API_KEY }}
+          AI_MODEL: ${{ vars.REVIEW_MODEL }}
 
   merge:
     needs: [propose, review]
-    if: vars.TEA_AUTO_PUBLISH == 'true' && needs.review.outputs.approved_head != ''
+    if: vars.AUTO_PUBLISH == 'true' && needs.review.outputs.approved_head != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: tea-release

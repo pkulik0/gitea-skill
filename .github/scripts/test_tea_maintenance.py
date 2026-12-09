@@ -40,10 +40,9 @@ class MaintenanceTests(unittest.TestCase):
         self.output = self.repo / "outputs"
         self.enterContext(patch.dict(os.environ, {
             "GITHUB_OUTPUT": str(self.output), "TEA_TARGET": LATEST, "TEA_PR": "42",
-            "TEA_BASE": "main", "TEA_UPDATE_BOT": "update-bot", "GITHUB_REPOSITORY": "owner/repo",
+            "TEA_BASE": "main", "UPDATE_BOT": "update-bot", "GITHUB_REPOSITORY": "owner/repo",
             "GITHUB_SERVER_URL": "https://github.com", "TEA_APPROVED_HEAD": HEAD,
             "TEA_APPROVED_TREE": TREE, "TEA_REVIEW_ID": "81",
-            "TEA_UPDATE_MODEL": "writer-model", "AI_MODEL": "review-model",
             "TEA_VERSION": NEXT_VERSION, "TEA_MERGE_COMMIT": MERGED,
         }))
         for name in ("README.md", "CHANGELOG.md", SKILL):
@@ -183,12 +182,6 @@ class MaintenanceTests(unittest.TestCase):
         head = self.proposal(modify=lambda: readme.write_bytes(readme.read_bytes().replace(b"\n", b"\r\n")))
         with self.assertRaisesRegex(ValueError, "LF line endings"):
             maintenance.validated_update(head, maintenance.doc_paths())
-
-    def test_reviewer_rejects_reuse_of_the_writing_model(self):
-        with patch.dict(os.environ, {"AI_MODEL": "writer-model"}), \
-             patch.object(maintenance, "github", side_effect=AssertionError("unexpected GitHub call")):
-            with self.assertRaisesRegex(ValueError, "distinct update and review model"):
-                maintenance.review()
 
     def test_reviewer_does_not_proceed_without_observed_cli_help(self):
         with patch.dict(os.environ, {"TEA_CLI_REPORT": ""}), \
