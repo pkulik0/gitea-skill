@@ -13,7 +13,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/skill-1.1.0-green.svg" alt="skill: 1.1.0">
   <img src="https://img.shields.io/badge/tea_CLI-v0.15%2B-orange.svg" alt="tea CLI: v0.15+">
-  <img src="https://img.shields.io/badge/tested_on-tea_0.15.1-blue.svg" alt="tested on tea 0.15.1">
+  <img src="https://img.shields.io/badge/reviewed_against-tea_0.15.1-blue.svg" alt="docs reviewed against tea 0.15.1">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT">
   <img src="https://img.shields.io/badge/agents-45%2B_supported-purple.svg" alt="Agents: 45+ supported">
 </p>
@@ -53,12 +53,12 @@ git clone https://gitea.com/pk/gitea-skill.git
 
 ## Prerequisites
 
-1. **Install tea CLI v0.15+** (this skill is tested on **0.15.1**)
+1. **Install tea CLI v0.15+** (docs reviewed against tea **0.15.1**)
 
    ```bash
    brew install tea                           # macOS
    go install code.gitea.io/tea@latest        # From source
-   tea --version                              # expect Version: 0.15.x
+   tea --version                              # check for v0.15 or newer
    ```
 
 2. **Add a Gitea login**

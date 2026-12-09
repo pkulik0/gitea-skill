@@ -1,0 +1,155 @@
+name: Maintain tea skill
+
+on:
+  schedule:
+    - cron: '37 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Compare upstream source and run CLI help checks without AI or GitHub writes
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: tea-skill-maintenance
+  cancel-in-progress: false
+
+env:
+  TEA_BASE: ${{ github.ref_name }}
+  TEA_UPDATE_BOT: ${{ vars.TEA_UPDATE_BOT }}
+
+jobs:
+  propose:
+    if: github.event_name == 'schedule' || (github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      target: ${{ steps.existing.outputs.target || steps.detect.outputs.target }}
+      pr: ${{ steps.existing.outputs.pr || steps.open.outputs.pr }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - id: detect
+        run: python3 .github/scripts/tea_maintenance.py detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: inputs.check_only && steps.detect.outputs.target != ''
+        run: python3 .github/scripts/tea_maintenance.py preview
+        env:
+          TEA_TARGET: ${{ steps.detect.outputs.target }}
+      - id: existing
+        if: ${{ !inputs.check_only && steps.detect.outputs.target != '' }}
+        run: python3 .github/scripts/tea_maintenance.py existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEA_TARGET: ${{ steps.detect.outputs.target }}
+      - if: steps.existing.outcome == 'success' && steps.existing.outputs.pr == ''
+        run: python3 .github/scripts/tea_maintenance.py propose
+        env:
+          TEA_TARGET: ${{ steps.detect.outputs.target }}
+          AI_BASE_URL: ${{ vars.TEA_AI_BASE_URL }}
+          AI_KEY: ${{ secrets.TEA_AI_API_KEY }}
+          AI_MODEL: ${{ vars.TEA_UPDATE_MODEL }}
+      - id: open
+        if: steps.existing.outcome == 'success' && steps.existing.outputs.pr == ''
+        run: python3 .github/scripts/tea_maintenance.py open
+        env:
+          GH_TOKEN: ${{ secrets.TEA_UPDATE_TOKEN }}
+          TEA_TARGET: ${{ steps.detect.outputs.target }}
+
+  cli_help:
+    needs: propose
+    if: needs.propose.outputs.target != '' && (inputs.check_only || needs.propose.outputs.pr != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.probe.outputs.report }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - id: probe
+        run: python3 .github/scripts/tea_help.py collect
+        env:
+          TEA_TARGET: ${{ needs.propose.outputs.target }}
+
+  review:
+    needs: [propose, cli_help]
+    if: needs.propose.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      approved_head: ${{ steps.review.outputs.approved_head }}
+      approved_tree: ${{ steps.review.outputs.approved_tree }}
+      review_id: ${{ steps.review.outputs.review_id }}
+      version: ${{ steps.review.outputs.version }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: review
+        run: python3 .github/scripts/tea_maintenance.py review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEA_PR: ${{ needs.propose.outputs.pr }}
+          TEA_TARGET: ${{ needs.propose.outputs.target }}
+          TEA_CLI_REPORT: ${{ needs.cli_help.outputs.report }}
+          AI_BASE_URL: ${{ vars.TEA_AI_BASE_URL }}
+          AI_KEY: ${{ secrets.TEA_AI_API_KEY }}
+          AI_MODEL: ${{ vars.TEA_REVIEW_MODEL }}
+          TEA_UPDATE_MODEL: ${{ vars.TEA_UPDATE_MODEL }}
+
+  merge:
+    needs: [propose, review]
+    if: vars.TEA_AUTO_PUBLISH == 'true' && needs.review.outputs.approved_head != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: tea-release
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      commit: ${{ steps.merge.outputs.commit }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - id: merge
+        run: python3 .github/scripts/tea_maintenance.py merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEA_PR: ${{ needs.propose.outputs.pr }}
+          TEA_TARGET: ${{ needs.propose.outputs.target }}
+          TEA_APPROVED_HEAD: ${{ needs.review.outputs.approved_head }}
+          TEA_REVIEW_ID: ${{ needs.review.outputs.review_id }}
+          TEA_VERSION: ${{ needs.review.outputs.version }}
+
+  publish:
+    needs: [propose, review, merge]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: python3 .github/scripts/tea_maintenance.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEA_VERSION: ${{ needs.review.outputs.version }}
+          TEA_TARGET: ${{ needs.propose.outputs.target }}
+          TEA_APPROVED_TREE: ${{ needs.review.outputs.approved_tree }}
+          TEA_MERGE_COMMIT: ${{ needs.merge.outputs.commit }}
