@@ -4,6 +4,10 @@ All notable changes to this skill will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-09
+
+- Reviewed CLI documentation against tea v0.16.0. See the [upstream changes](https://gitea.com/gitea/tea/compare/v0.15.1...v0.16.0).
+
 ## [1.1.0] - 2026-08-13
 
 Retargeted to tea CLI v0.15+ (tested on 0.15.1). Every documented command was checked against that CLI.

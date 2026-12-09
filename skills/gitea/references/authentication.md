@@ -222,6 +222,9 @@ preferences:
 ## Verifying Authentication
 
 ```bash
+# Check token, OAuth expiry, and git credential helper status (verified on v0.16.0)
+tea logins status
+
 # Check current user
 tea whoami
 

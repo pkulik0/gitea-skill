@@ -5,8 +5,8 @@ license: MIT
 compatibility: Requires tea CLI (gitea.com/gitea/tea) v0.15+ installed. Works in Claude Code, Cursor, Cline, and any agent with Bash tool access.
 metadata:
   author: community
-  version: 1.1.0
-  tea-version: v0.15.1
+  version: 1.1.1
+  tea-version: v0.16.0
   tags: [gitea, git, devops, ci-cd, code-hosting, self-hosted]
 ---
 
@@ -33,7 +33,7 @@ tea logins ls --output simple
 
 `tea` can infer the repository and instance from Git remotes. Outside a checkout, or if the target is ambiguous, pass `--repo owner/repo` and `--login name` where supported. Use `--remote name` to select a specific Git remote.
 
-Use `--output json` for parsing and `--output table` for display where supported. Use `--limit` and `--page` to narrow large listings. If a request fails, check the login URL and `tea whoami` before changing credentials.
+Use `--output json` for parsing and `--output table` for display where supported. Use `--limit` and `--page` to narrow large listings. If a request fails, check the login URL and `tea whoami` before changing credentials. On `tea` v0.16.0, `tea logins status` verifies stored tokens and credential helpers.
 
 ## Command routes
 
@@ -61,6 +61,7 @@ Use the [command reference](references/tea-commands.md) for flags and the [workf
 - `tea repos fork` requires `--repo owner/repo` to select a source explicitly. A positional slug is ignored, so the current repository may be forked instead.
 - Template creation requires `--template` and `--name`; do not pass `--init` or `--gitignores`. For GitHub imports into Gitea, use `tea repos migrate --service git`.
 - For workflow dispatch, spell out `--repo` and `--ref`: both claim `-r`. Pass secret values through `--file` or `--stdin`, not command-line arguments.
+- Verified on `tea` v0.16.0: `tea issues create` and `tea pulls create` accept `--description-file` (or piped stdin) and `--output json`, except `--output` cannot be combined with `--agit`.
 
 ## Destructive operations
 

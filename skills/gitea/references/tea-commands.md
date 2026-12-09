@@ -67,10 +67,13 @@ Issue fields: `index,state,kind,author,author-id,url,title,body,created,updated,
 
 ### `tea issues create` (alias: `c`)
 
+On `tea` v0.16.0, if neither `--description-file` nor `--description` is set, piped stdin is read as the body. Inherited `--output json` is also honored on `v0.16.0` (fields: `index`, `title`, `url`, `state`).
+
 | Flag | Alias | Description |
 |------|-------|-------------|
 | `--title` | `-t` | Issue title (required) |
 | `--description` | `-d` | Issue body |
+| `--description-file` | | Read description from file (`-` for stdin; overrides `--description`, verified on `v0.16.0`) |
 | `--assignees` | `-a` | Comma-separated usernames |
 | `--labels` | `-L` | Comma-separated labels |
 | `--milestone` | `-m` | Milestone name |
@@ -85,6 +88,7 @@ Takes one or more issue indices. Empty string unsets a property (`--milestone ""
 |------|-------|-------------|
 | `--title` | `-t` | New title |
 | `--description` | `-d` | New description |
+| `--description-file` | | Read new description from file (`-` for stdin; overrides `--description`, verified on `v0.16.0`) |
 | `--set-assignees` | | Replace all assignees (takes precedence) |
 | `--add-assignees` | `-a` | Add assignees |
 | `--remove-assignees` | | Remove assignees |
@@ -150,10 +154,13 @@ PR fields: `index,state,author,author-id,url,title,body,mergeable,base,base-comm
 
 ### `tea pulls create` (alias: `c`)
 
+On `tea` v0.16.0, if neither `--description-file` nor `--description` is set, piped stdin is read as the body. Inherited `--output json` is also honored on `v0.16.0` (fields: `index`, `title`, `url`, `state`, `base`, `head`), except when combined with `--agit`.
+
 | Flag | Alias | Description |
 |------|-------|-------------|
 | `--title` | `-t` | PR title (required) |
 | `--description` | `-d` | PR body |
+| `--description-file` | | Read description from file (`-` for stdin; overrides `--description`, verified on `v0.16.0`) |
 | `--base` | `-b` | Target branch (default: repo default branch) |
 | `--head` | | Source branch (`user:branch` for fork PRs) |
 | `--draft` | | Create as draft (prepends `WIP: ` to the title) |
@@ -168,7 +175,7 @@ PR fields: `index,state,author,author-id,url,title,body,mergeable,base,base-comm
 
 ### `tea pulls edit` (alias: `e`)
 
-Takes one or more PR indices. Same issue-style assignee/label/title/description/milestone/deadline/referenced-version flags as `tea issues edit`, plus:
+Takes one or more PR indices. Same issue-style assignee/label/title/description (`--description-file` verified on `v0.16.0`)/milestone/deadline/referenced-version flags as `tea issues edit`, plus:
 
 | Flag | Alias | Description |
 |------|-------|-------------|
@@ -778,6 +785,14 @@ Git credential helper for stored tokens.
 ### `tea logins oauth-refresh`
 
 `tea logins oauth-refresh [<login name>]`
+
+### `tea logins status` (verified on `v0.16.0`)
+
+`tea logins status [<login name>]`
+
+Verify the stored token, OAuth expiry, and git credential helper status for one or all logins. Supports `--output`.
+
+Fields: `name,url,user,valid,auth_method,token_expiry,helper,default`.
 
 ### `tea logout`
 
